@@ -1,3 +1,5 @@
+name: todo-catcher   # fixed project name: same container/volume whatever the folder is called
+
 services:
   web:
     image: ${IMAGE:-todo-catcher:local}

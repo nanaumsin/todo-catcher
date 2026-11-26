@@ -14,12 +14,14 @@ COPY app ./app
 ARG GIT_SHA=dev
 ENV APP_VERSION=${GIT_SHA}
 
-RUN useradd --create-home appuser && mkdir -p /data && chown appuser /data
-USER appuser
+# fixed UID so an existing volume stays writable across image rebuilds
+RUN useradd --uid 10001 --create-home appuser && mkdir -p /data && chown 10001:10001 /data
+USER 10001
 VOLUME ["/data"]
 EXPOSE 8000
 
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)"
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "--timeout", "120", "app.web:create_app()"]
+# --preload: create_app() (DB init, secret key) runs once before workers fork
+CMD ["gunicorn", "--preload", "--bind", "0.0.0.0:8000", "--workers", "2", "--timeout", "120", "app.web:create_app()"]

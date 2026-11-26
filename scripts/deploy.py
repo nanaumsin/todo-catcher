@@ -19,30 +19,44 @@ import sys
 import time
 import urllib.request
 
-PROJECT = "todo-catcher"
-CONTAINER = f"{PROJECT}-web-1"
+PROJECT = "todo-catcher"  # same as `name:` in compose.yml
 
 
 def health_ok(payload: dict, expected_version: str) -> bool:
     return payload.get("status") == "ok" and payload.get("version") == expected_version
 
 
+def rollback_plan(previous: str, new: str) -> str:
+    """'restore' the previous image, or 'stop' when there is nothing different to go back to."""
+    return "restore" if previous and previous != new else "stop"
+
+
 def run(cmd: list[str], env: dict | None = None, check: bool = True) -> subprocess.CompletedProcess:
     print("+", " ".join(cmd), flush=True)
-    return subprocess.run(cmd, env=env, check=check, text=True, capture_output=True)
+    result = subprocess.run(cmd, env=env, text=True, capture_output=True)
+    for stream in (result.stdout, result.stderr):  # always show docker's own error message
+        if stream.strip():
+            print(stream.rstrip(), flush=True)
+    if check and result.returncode != 0:
+        raise RuntimeError(f"command failed ({result.returncode}): {' '.join(cmd[:3])}")
+    return result
+
+
+def compose(*args: str, image: str | None = None, check: bool = True) -> subprocess.CompletedProcess:
+    env = dict(os.environ, IMAGE=image) if image else None
+    return run(["docker", "compose", "-p", PROJECT, "-f", "compose.yml", *args], env=env, check=check)
 
 
 def current_image() -> str:
-    result = run(["docker", "inspect", "--format", "{{.Config.Image}}", CONTAINER], check=False)
+    ids = compose("ps", "-q", "web", check=False).stdout.split()
+    if not ids:
+        return ""
+    result = run(["docker", "inspect", "--format", "{{.Config.Image}}", ids[0]], check=False)
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
 def compose_up(image: str) -> None:
-    env = dict(os.environ, IMAGE=image)
-    result = run(["docker", "compose", "-p", PROJECT, "-f", "compose.yml", "up", "-d", "--no-build", "web"], env=env, check=False)
-    print(result.stdout, result.stderr, flush=True)
-    if result.returncode != 0:
-        raise RuntimeError("docker compose up failed")
+    compose("up", "-d", "--no-build", "web", image=image)
 
 
 def wait_for_health(url: str, expected: str, seconds: int) -> bool:
@@ -69,19 +83,25 @@ def main() -> int:
     previous = current_image()
     print("previous image:", previous or "(none)", flush=True)
 
-    run(["docker", "pull", image])
     try:
+        run(["docker", "pull", image])
         compose_up(image)
         if wait_for_health(url, expected, wait):
             print("deploy ok:", image, flush=True)
             return 0
-    except RuntimeError as exc:
+    except Exception as exc:
         print("deploy error:", exc, flush=True)
 
-    print("deploy FAILED, rolling back", flush=True)
-    if previous:
-        compose_up(previous)
-        print("rolled back to", previous, flush=True)
+    print("deploy FAILED", flush=True)
+    try:
+        if rollback_plan(previous, image) == "restore":
+            compose_up(previous)
+            print("rolled back to", previous, flush=True)
+        else:
+            compose("stop", "web", check=False)  # never leave a broken new version serving
+            print("no different previous image: stopped the new container", flush=True)
+    except Exception as exc:
+        print("rollback error:", exc, flush=True)
     return 1
 
 
