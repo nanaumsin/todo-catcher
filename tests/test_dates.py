@@ -70,3 +70,20 @@ def test_sort_puts_overdue_first_no_due_last_and_done_at_the_end():
         "no due",
         "done overdue",
     ]
+
+
+# --- review C2/C3: the deadline is the expression attached to 까지/마감, decimals are not dates
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("오늘 회의 내용 정리해서 내일까지 올릴게요", date(2026, 12, 2)),
+        ("어제 말한 자료 내일까지 보낼게요", date(2026, 12, 2)),
+        ("발표 2.5분 분량으로 금요일까지 만들게요", date(2026, 12, 4)),
+        ("PPT 10/15장 했고 나머지 금요일까지 할게요", date(2026, 12, 4)),
+        ("v2.0 금요일까지 올릴게요", date(2026, 12, 4)),
+        ("2026-12-09까지 제출", date(2026, 12, 9)),
+        ("마감은 12월 11일, 초안은 수요일까지", date(2026, 12, 2)),
+    ],
+)
+def test_deadline_attached_to_kkaji_wins_and_numbers_are_not_dates(text, expected):
+    assert parse_due(text, TUE) == expected
