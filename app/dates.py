@@ -17,6 +17,10 @@ def parse_due(text: str, today: date) -> date | None:
         return None
     if "오늘" in text:
         return today
+    if "그저께" in text or "그제" in text:
+        return today - timedelta(days=2)
+    if "어제" in text:
+        return today - timedelta(days=1)
     if "모레" in text:  # includes 내일모레
         return today + timedelta(days=2)
     if "내일" in text:
