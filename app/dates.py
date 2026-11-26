@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 WEEKDAYS = {"월": 0, "화": 1, "수": 2, "목": 3, "금": 4, "토": 5, "일": 6}
@@ -47,8 +48,6 @@ def parse_due(text: str, today: date) -> date | None:
 
     return None
 
-
-from dataclasses import dataclass  # noqa: E402
 
 URGENCY_ORDER = {"overdue": 0, "today": 1, "soon": 2, "later": 3, "no_due": 4}
 SOON_DAYS = 3
