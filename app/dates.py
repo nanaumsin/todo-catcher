@@ -46,3 +46,40 @@ def parse_due(text: str, today: date) -> date | None:
         return today + timedelta(days=(wd - today.weekday()) % 7)
 
     return None
+
+
+from dataclasses import dataclass  # noqa: E402
+
+URGENCY_ORDER = {"overdue": 0, "today": 1, "soon": 2, "later": 3, "no_due": 4}
+SOON_DAYS = 3
+
+
+@dataclass
+class Todo:
+    task: str
+    assignee: str | None = None
+    due: date | None = None
+    evidence: str = ""
+    source: str = "llm"  # "llm" or "rule"
+    done: bool = False
+    id: int | None = None
+
+
+def urgency(due: date | None, today: date) -> str:
+    if due is None:
+        return "no_due"
+    delta = (due - today).days
+    if delta < 0:
+        return "overdue"
+    if delta == 0:
+        return "today"
+    if delta <= SOON_DAYS:
+        return "soon"
+    return "later"
+
+
+def sort_todos(todos: list[Todo], today: date) -> list[Todo]:
+    return sorted(
+        todos,
+        key=lambda t: (t.done, URGENCY_ORDER[urgency(t.due, today)], t.due or date.max, t.task),
+    )
