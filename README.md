@@ -5,6 +5,8 @@
 
 ![보드 화면](docs/screenshots/board.png)
 
+실제 LLM 한 번 돌려 보기: `python scripts/try_llm.py docs/sample_chat.txt` (키 필요)
+
 ## 무엇을 하나요
 - 카카오톡 내보내기(`[이름] [오후 3:12] 메시지`), `이름: 메시지`, `[이름] 메시지` 형식을 읽습니다.
 - **LLM(ChatKHU)** 이 할 일을 JSON으로 뽑고, **코드가 검증**합니다: 근거 문장이 원문에 실제로 있어야 하고, 형식이 맞아야 하며, 중복은 제거합니다.
@@ -67,7 +69,15 @@ scripts/deploy.py   배포 + /health 확인 + 롤백
 | 응답이 JSON 아님 → 정확히 1번 재시도, 2번 실패 → 규칙 기반 | `test_llm.py` |
 | API 키 없음 → 네트워크 호출 0번, 규칙 기반 | `test_llm.py` |
 | LLM 항목이 전부 검증 탈락 → 규칙 기반 | `test_llm.py` |
+| "오늘 회의 내용 내일까지 올릴게요" → `까지` 앞의 "내일"이 마감, "2.5분"·"10/15장"은 날짜 아님 | `test_dates.py` |
+| 카톡 날짜 배너가 있으면 "내일"은 붙여넣은 날이 아니라 **그 메시지를 쓴 날** 기준 | `test_chat.py`, `test_extract.py` |
+| 근거가 5자 미만("넵") → 버림, "김민수: ..." 처럼 이름째 복사한 근거 → 인정 | `test_extract.py` |
+| 담당자는 근거 문장의 화자이거나 근거에 이름이 나와야 함 (프롬프트 인젝션 차단) | `test_extract.py` |
+| 링크가 들어간 할 일 → 버림 | `test_extract.py` |
 | 다른 사용자의 보드/할 일 → 404 | `test_web.py` |
+| CSRF 토큰 없는 POST → 400 | `test_web.py` |
+| 서버 시계가 UTC 여도 "오늘"은 한국 날짜 | `test_web.py` |
+| 배포 실패 시 이전 이미지가 다르면 복구, 없거나 같으면 새 컨테이너 중지 | `test_deploy.py` |
 | 같은 DATA_DIR 로 앱을 다시 띄우면 계정·보드 유지 | `test_web.py` |
 
 ## CI/CD
