@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card" style="max-width:420px;margin:40px auto;">
+  <h1>{{ "회원가입" if mode == "signup" else "로그인" }}</h1>
+  <p class="muted">팀플 단톡방을 붙여넣으면 누가·무엇을·언제까지 할지 정리해 드려요.</p>
+  <form method="post">
+    <label for="username">아이디</label>
+    <input type="text" id="username" name="username" required>
+    <label for="password">비밀번호 (8자 이상)</label>
+    <input type="password" id="password" name="password" required>
+    <button type="submit">{{ "가입하기" if mode == "signup" else "로그인" }}</button>
+  </form>
+  <p class="muted" style="margin-top:14px;">
+    {% if mode == "signup" %}이미 계정이 있나요? <a href="{{ url_for('login') }}">로그인</a>
+    {% else %}처음이신가요? <a href="{{ url_for('signup') }}">회원가입</a>{% endif %}
+  </p>
+</div>
+{% endblock %}
