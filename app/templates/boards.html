@@ -3,6 +3,7 @@
 <div class="card">
   <h1>새 회의 정리하기</h1>
   <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="title">제목</label>
     <input type="text" id="title" name="title" placeholder="예: 캡스톤 3차 회의">
     <label for="chat">대화 붙여넣기 (카카오톡 내보내기, "이름: 메시지", "[이름] 메시지")</label>

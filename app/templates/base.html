@@ -14,7 +14,7 @@
       <a href="{{ url_for('boards') }}">내 보드</a>
       <a href="{{ url_for('ops') }}">운영 현황</a>
       <span class="muted">{{ username }}</span>
-      <form method="post" action="{{ url_for('logout') }}"><button class="link">로그아웃</button></form>
+      <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="link">로그아웃</button></form>
     {% endif %}
     <span class="muted">v{{ version }}</span>
   </nav>

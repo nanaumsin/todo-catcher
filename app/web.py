@@ -1,9 +1,11 @@
 """Flask web app: pages, API and /health. Logic lives in the pure modules."""
 from __future__ import annotations
 
+import hmac
 import os
 import secrets
-from datetime import date
+import time
+from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
 
@@ -11,6 +13,7 @@ from flask import Flask, abort, flash, g, jsonify, redirect, render_template, re
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app import db
+from app.chat import parse_chat
 from app.dates import sort_todos, urgency
 from app.llm import DEFAULT_BASE_URL, DEFAULT_MODEL, LLMClient, extract_todos
 
@@ -22,12 +25,41 @@ FALLBACK_LABEL = {
 }
 
 
+KST = timezone(timedelta(hours=9))  # Korea has no daylight saving time
+MAX_CHAT_CHARS = 20_000
+
+
+def korea_today(now: datetime | None = None) -> date:
+    """The container clock is UTC; deadlines are Korean dates."""
+    return (now or datetime.now(timezone.utc)).astimezone(KST).date()
+
+
 def _secret_key(data_dir: Path) -> str:
-    """Keep the session key on the volume so logins survive a redeploy."""
+    """Keep the session key on the volume so logins survive a redeploy.
+
+    Several gunicorn workers start at once: exactly one creates the file (O_EXCL),
+    the others wait until it has content. The file is readable by its owner only.
+    """
     path = data_dir / "secret_key"
-    if not path.exists():
-        path.write_text(secrets.token_hex(32))
-    return path.read_text().strip()
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        for _ in range(10):
+            key = path.read_text().strip()
+            if len(key) >= 32:
+                return key
+            time.sleep(0.02)  # another worker may still be writing
+        # still empty or broken: replace it atomically
+        tmp = path.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(secrets.token_hex(32))
+        os.replace(tmp, path)
+        return path.read_text().strip()
+    key = secrets.token_hex(32)
+    with os.fdopen(fd, "w") as f:
+        f.write(key)
+    return key
 
 
 def create_app(config: dict | None = None) -> Flask:
@@ -42,13 +74,15 @@ def create_app(config: dict | None = None) -> Flask:
         APP_VERSION=config.get("APP_VERSION") or os.environ.get("APP_VERSION", "dev"),
         TESTING=config.get("TESTING", False),
         MAX_CONTENT_LENGTH=200_000,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_HTTPONLY=True,
     )
     llm = config.get("LLM") or LLMClient(
         api_key=os.environ.get("FACTCHAT_API_KEY"),
         base_url=os.environ.get("LLM_BASE_URL", DEFAULT_BASE_URL),
         model=os.environ.get("LLM_MODEL", DEFAULT_MODEL),
     )
-    today = config.get("TODAY") or date.today
+    today = config.get("TODAY") or korea_today
     db.init(app.config["DB_PATH"])
 
     def conn():
@@ -77,9 +111,25 @@ def create_app(config: dict | None = None) -> Flask:
             abort(404)
         return row
 
+    def csrf_token() -> str:
+        if "csrf" not in session:
+            session["csrf"] = secrets.token_urlsafe(32)
+        return session["csrf"]
+
+    @app.before_request
+    def check_csrf():
+        if request.method == "POST":
+            sent = request.form.get("csrf_token", "")
+            if not sent or not hmac.compare_digest(sent, session.get("csrf", "")):
+                abort(400)
+
+    def start_session(user_id: int, username: str) -> None:
+        session.clear()  # new session id contents on login (no fixation), new CSRF token
+        session.update(user_id=user_id, username=username, csrf=secrets.token_urlsafe(32))
+
     @app.context_processor
     def inject():
-        return {"username": session.get("username"), "version": app.config["APP_VERSION"][:7]}
+        return {"username": session.get("username"), "version": app.config["APP_VERSION"][:7], "csrf_token": csrf_token}
 
     @app.get("/")
     def index():
@@ -101,8 +151,7 @@ def create_app(config: dict | None = None) -> Flask:
             except Exception:
                 flash("이미 있는 아이디예요")
                 return render_template("auth.html", mode="signup"), 400
-            session.clear()
-            session.update(user_id=cur.lastrowid, username=username)
+            start_session(cur.lastrowid, username)
             return redirect(url_for("boards"))
         return render_template("auth.html", mode="signup")
 
@@ -114,8 +163,7 @@ def create_app(config: dict | None = None) -> Flask:
             if row is None or not check_password_hash(row["pw_hash"], request.form.get("password", "")):
                 flash("아이디 또는 비밀번호가 틀렸어요")
                 return render_template("auth.html", mode="login"), 401
-            session.clear()
-            session.update(user_id=row["id"], username=row["username"])
+            start_session(row["id"], row["username"])
             return redirect(url_for("boards"))
         return render_template("auth.html", mode="login")
 
@@ -132,6 +180,12 @@ def create_app(config: dict | None = None) -> Flask:
             chat = request.form.get("chat", "")
             if not chat.strip():
                 flash("대화 내용을 붙여넣어 주세요")
+                return redirect(url_for("boards"))
+            if len(chat) > MAX_CHAT_CHARS:
+                flash(f"대화가 너무 길어요. {MAX_CHAT_CHARS:,}자 이하로 나눠서 붙여넣어 주세요")
+                return redirect(url_for("boards"))
+            if not parse_chat(chat):
+                flash("대화 형식을 알아볼 수 없어요. '이름: 메시지' 또는 카카오톡 내보내기 형식으로 붙여넣어 주세요")
                 return redirect(url_for("boards"))
             day = today()
             result = extract_todos(chat, day, llm)

@@ -18,6 +18,7 @@
       <td>{{ todo.assignee or "미정" }}</td>
       <td>
         <form method="post" action="{{ url_for('toggle', board_id=board.id, todo_id=todo.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="link">{{ "되돌리기" if todo.done else "완료" }}</button>
         </form>
       </td>
