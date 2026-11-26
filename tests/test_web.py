@@ -1,5 +1,8 @@
 import json
-from datetime import date
+import os
+import re
+import stat
+from datetime import date, datetime, timezone
 
 import pytest
 
@@ -22,16 +25,29 @@ def make_app(tmp_path, llm=None, version="abc123"):
     )
 
 
+def token(c, page="/login"):
+    html = c.get(page).get_data(as_text=True)
+    return re.search(r'name="csrf_token" value="([^"]+)"', html).group(1)
+
+
 def signup(c, name="minsu", pw="pw-12345678"):
-    return c.post("/signup", data={"username": name, "password": pw}, follow_redirects=True)
+    return c.post("/signup", data={"username": name, "password": pw, "csrf_token": token(c, "/signup")}, follow_redirects=True)
 
 
 def login(c, name="minsu", pw="pw-12345678"):
-    return c.post("/login", data={"username": name, "password": pw}, follow_redirects=True)
+    return c.post("/login", data={"username": name, "password": pw, "csrf_token": token(c)}, follow_redirects=True)
 
 
 def new_board(c, title="캡스톤 회의", chat=CHAT):
-    return c.post("/boards", data={"title": title, "chat": chat}, follow_redirects=True)
+    return c.post("/boards", data={"title": title, "chat": chat, "csrf_token": token(c, "/boards")}, follow_redirects=True)
+
+
+def logout(c):
+    return c.post("/logout", data={"csrf_token": token(c, "/boards")})
+
+
+def toggle(c, board_id=1, todo_id=1):
+    return c.post(f"/boards/{board_id}/todos/{todo_id}/toggle", data={"csrf_token": token(c, "/boards")})
 
 
 @pytest.fixture
@@ -57,7 +73,7 @@ def test_signup_then_create_board_extracts_and_sorts_todos(app):
 def test_duplicate_username_is_rejected(app):
     c = app.test_client()
     signup(c)
-    c.post("/logout")
+    logout(c)
     resp = signup(c)
     assert "이미 있는 아이디" in resp.get_data(as_text=True)
 
@@ -65,7 +81,7 @@ def test_duplicate_username_is_rejected(app):
 def test_wrong_password_does_not_log_in(app):
     c = app.test_client()
     signup(c)
-    c.post("/logout")
+    logout(c)
     resp = login(c, pw="wrong-password")
     assert "아이디 또는 비밀번호" in resp.get_data(as_text=True)
     assert c.get("/boards").status_code == 302
@@ -77,7 +93,7 @@ def test_other_users_board_and_todos_are_404(app):
     new_board(a)
     signup(b, "bob")
     assert b.get("/boards/1").status_code == 404
-    assert b.post("/boards/1/todos/1/toggle").status_code == 404
+    assert toggle(b).status_code == 404
     assert "캡스톤 회의" not in b.get("/boards").get_data(as_text=True)
 
 
@@ -85,7 +101,7 @@ def test_toggle_marks_todo_done(app):
     c = app.test_client()
     signup(c)
     new_board(c)
-    c.post("/boards/1/todos/1/toggle")
+    toggle(c)
     assert "done" in c.get("/boards/1").get_data(as_text=True)
 
 
@@ -122,3 +138,52 @@ def test_empty_chat_is_rejected_with_message(app):
     signup(c)
     resp = new_board(c, chat="   ")
     assert "대화 내용을 붙여넣어" in resp.get_data(as_text=True)
+
+
+# --- review S1/S5: CSRF token on every POST, SameSite cookie
+def test_post_without_csrf_token_is_rejected(app):
+    c = app.test_client()
+    signup(c)
+    assert c.post("/boards", data={"title": "x", "chat": CHAT}).status_code == 400
+    assert c.post("/login", data={"username": "minsu", "password": "pw-12345678"}).status_code == 400
+    assert c.post("/boards/1/todos/1/toggle", data={"csrf_token": "wrong"}).status_code == 400
+
+
+def test_session_cookie_is_samesite_lax(app):
+    assert app.config["SESSION_COOKIE_SAMESITE"] == "Lax"
+
+
+# --- review S8/D2: one secret key per volume, private file, regenerated if empty
+def test_secret_key_file_is_shared_private_and_never_empty(tmp_path):
+    a = create_app({"DATA_DIR": str(tmp_path), "LLM": LLMClient(api_key="")})
+    b = create_app({"DATA_DIR": str(tmp_path), "LLM": LLMClient(api_key="")})
+    key_file = tmp_path / "secret_key"
+    assert a.secret_key == b.secret_key and len(a.secret_key) >= 32
+    assert stat.S_IMODE(os.stat(key_file).st_mode) == 0o600
+    key_file.write_text("")
+    c = create_app({"DATA_DIR": str(tmp_path), "LLM": LLMClient(api_key="")})
+    assert len(c.secret_key) >= 32
+
+
+# --- review C4/S3: unreadable or huge chats are refused with a message
+def test_chat_with_no_recognisable_messages_shows_a_message(app):
+    c = app.test_client()
+    signup(c)
+    resp = new_board(c, chat="그냥 메모 한 줄")
+    assert "대화 형식을 알아볼 수 없어요" in resp.get_data(as_text=True)
+    assert c.get("/boards/1").status_code == 404
+
+
+def test_too_long_chat_is_refused_before_calling_llm(app):
+    c = app.test_client()
+    signup(c)
+    resp = new_board(c, chat="김민수: 할게요\n" * 3000)
+    assert "너무 길어요" in resp.get_data(as_text=True)
+
+
+# --- review C8: "today" is the Korean date, not the server's UTC date
+def test_korea_today_uses_kst():
+    from app.web import korea_today
+
+    assert korea_today(datetime(2026, 12, 1, 16, 30, tzinfo=timezone.utc)) == date(2026, 12, 2)
+    assert korea_today(datetime(2026, 12, 1, 14, 0, tzinfo=timezone.utc)) == date(2026, 12, 1)
