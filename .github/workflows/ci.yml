@@ -1,0 +1,70 @@
+name: CI/CD
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+env:
+  IMAGE_NAME: todo-catcher
+
+jobs:
+  # 1) 테스트 게이트: 실패하면 build / deploy 는 실행되지 않는다.
+  #    테스트는 실제 LLM을 부르지 않으므로 API 키를 주지 않는다.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  # 2) main 에 push 된 경우에만 이미지 빌드 (PR / 기능 브랜치는 test 만)
+  build:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          build-args: GIT_SHA=${{ github.sha }}
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:latest
+
+  # 3) 배포: self-hosted runner(HW3 와 같은 내 PC/서버)에서 compose 로 교체,
+  #    /health 가 ok + 새 커밋을 보고할 때까지 기다리고, 아니면 이전 이미지로 롤백.
+  deploy:
+    needs: build
+    runs-on: self-hosted
+    concurrency:            # one deploy at a time, never cancel a deploy halfway
+      group: deploy-prod
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check docker and python on the runner
+        run: |
+          docker version
+          python --version
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Deploy and verify /health (rollback on failure)
+        env:
+          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          EXPECTED_VERSION: ${{ github.sha }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}             # 키는 배포 단계에서만 전달
+          LLM_MODEL: ${{ vars.LLM_MODEL }}                    # 비어 있으면 compose.yml 기본값
+        run: python scripts/deploy.py

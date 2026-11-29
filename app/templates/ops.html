@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>운영 현황</h1>
+<div class="stats">
+  <div class="stat"><b>{{ stats.llm_calls }}</b><span>LLM 호출</span></div>
+  <div class="stat"><b>{{ stats.llm_failures }}</b><span>호출 실패</span></div>
+  <div class="stat"><b>{{ stats.discarded }}</b><span>검증에서 버린 항목</span></div>
+  <div class="stat"><b>{{ stats.fallbacks }}</b><span>대체 동작 횟수</span></div>
+</div>
+<div class="card" style="margin-top:18px;">
+  <h2>서비스 상태</h2>
+  <table>
+    <tr><td>전체</td><td>{{ health.status }}</td></tr>
+    <tr><td>데이터베이스</td><td>{{ health.db }} (스키마 버전 {{ health.schema }})</td></tr>
+    <tr><td>LLM</td><td>{{ health.llm }} · {{ model }}</td></tr>
+    <tr><td>배포 버전</td><td>{{ health.version }}</td></tr>
+    <tr><td>보드 / 저장된 할 일</td><td>{{ stats.boards }} / {{ stats.todos }}</td></tr>
+  </table>
+</div>
+{% endblock %}

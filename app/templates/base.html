@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Todo Catcher{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <a href="{{ url_for('index') }}">✅ Todo Catcher</a>
+  <nav>
+    {% if username %}
+      <a href="{{ url_for('boards') }}">내 보드</a>
+      <a href="{{ url_for('ops') }}">운영 현황</a>
+      <span class="muted">{{ username }}</span>
+      <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="link">로그아웃</button></form>
+    {% endif %}
+    <span class="muted">v{{ version }}</span>
+  </nav>
+</header>
+<main>
+  {% for msg in get_flashed_messages() %}<div class="flash">{{ msg }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

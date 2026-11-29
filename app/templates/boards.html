@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h1>새 회의 정리하기</h1>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="title">제목</label>
+    <input type="text" id="title" name="title" placeholder="예: 캡스톤 3차 회의">
+    <label for="chat">대화 붙여넣기 (카카오톡 내보내기, "이름: 메시지", "[이름] 메시지")</label>
+    <textarea id="chat" name="chat" placeholder="김민수: 제가 내일까지 자료조사 해올게요&#10;이서연: 저는 금요일까지 PPT 만들게요"></textarea>
+    <button type="submit">할 일 뽑기</button>
+  </form>
+</div>
+<div class="card">
+  <h2>내 보드</h2>
+  {% if boards %}
+  <table>
+    <tr><th>제목</th><th>회의 날짜</th><th>남은 할 일</th></tr>
+    {% for b in boards %}
+    <tr>
+      <td><a class="board" href="{{ url_for('board', board_id=b.id) }}">{{ b.title }}</a></td>
+      <td>{{ b.meeting_date }}</td>
+      <td>{{ b.open_count }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">아직 보드가 없어요. 위에 대화를 붙여넣어 보세요.</p>{% endif %}
+</div>
+{% endblock %}
