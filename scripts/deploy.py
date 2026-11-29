@@ -6,7 +6,7 @@ Only the standard library is used so it works with any Python 3.9+.
 Environment:
   IMAGE             new image, e.g. user/todo-catcher:<sha>   (required)
   EXPECTED_VERSION  commit sha that /health must report        (required)
-  HEALTH_URL        default http://127.0.0.1:8000/health
+  HEALTH_URL        default http://127.0.0.1:8088/health
   WAIT_SECONDS      default 90
   LLM_API_KEY       passed through to the container by compose.yml
 """
@@ -77,7 +77,7 @@ def wait_for_health(url: str, expected: str, seconds: int) -> bool:
 def main() -> int:
     image = os.environ["IMAGE"]
     expected = os.environ["EXPECTED_VERSION"]
-    url = os.environ.get("HEALTH_URL", "http://127.0.0.1:8000/health")
+    url = os.environ.get("HEALTH_URL", "http://127.0.0.1:8088/health")
     wait = int(os.environ.get("WAIT_SECONDS", "90"))
 
     previous = current_image()
