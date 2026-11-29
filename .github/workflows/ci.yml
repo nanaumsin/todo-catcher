@@ -48,6 +48,7 @@ jobs:
   deploy:
     needs: build
     runs-on: self-hosted
+    defaults: {run: {shell: cmd}}   # Windows runner: PowerShell script execution is disabled, cmd is not affected
     concurrency:            # one deploy at a time, never cancel a deploy halfway
       group: deploy-prod
       cancel-in-progress: false
