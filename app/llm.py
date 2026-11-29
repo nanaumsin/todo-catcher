@@ -1,4 +1,4 @@
-"""ChatKHU (OpenAI-compatible) client + the extraction flow with fallback.
+"""LLM client for any OpenAI-compatible API (default: Google Gemini) + the extraction flow with fallback.
 
 The network function `post` is injected so tests can pass a fake.
 """
@@ -19,8 +19,8 @@ from app.fallback import fallback_extract
 
 log = logging.getLogger(__name__)
 
-DEFAULT_BASE_URL = "https://factchat-cloud.mindlogic.ai/v1/gateway"
-DEFAULT_MODEL = "gpt-4.1-mini"
+DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+DEFAULT_MODEL = "gemini-flash-latest"
 MAX_ATTEMPTS = 2  # first try + exactly one retry
 
 SYSTEM_PROMPT = (
@@ -50,7 +50,7 @@ class LLMClient:
         post: Callable[..., dict] = requests_post,
         base_url: str = DEFAULT_BASE_URL,
         model: str = DEFAULT_MODEL,
-        timeout: float = 30,
+        timeout: float = 60,
     ):
         self._api_key = (api_key or "").strip()
         self.post = post

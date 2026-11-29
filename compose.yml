@@ -7,9 +7,9 @@ services:
     ports:
       - "8000:8000"
     environment:
-      FACTCHAT_API_KEY: ${FACTCHAT_API_KEY:-}          # GitHub Secrets / .env 에서만 온다. 코드에 없음
-      LLM_BASE_URL: ${LLM_BASE_URL:-https://factchat-cloud.mindlogic.ai/v1/gateway}
-      LLM_MODEL: ${LLM_MODEL:-gpt-4.1-mini}
+      LLM_API_KEY: ${LLM_API_KEY:-}                    # GitHub Secrets / .env 에서만 온다. 코드에 없음
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
+      LLM_MODEL: ${LLM_MODEL:-gemini-flash-latest}
     volumes:
       - todo-data:/data                                 # 계정·보드가 여기 저장되어 재배포에도 남는다
     restart: unless-stopped

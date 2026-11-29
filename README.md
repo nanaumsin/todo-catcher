@@ -9,7 +9,7 @@
 
 ## 무엇을 하나요
 - 카카오톡 내보내기(`[이름] [오후 3:12] 메시지`), `이름: 메시지`, `[이름] 메시지` 형식을 읽습니다.
-- **LLM(ChatKHU)** 이 할 일을 JSON으로 뽑고, **코드가 검증**합니다: 근거 문장이 원문에 실제로 있어야 하고, 형식이 맞아야 하며, 중복은 제거합니다.
+- **LLM(OpenAI 호환 API, 기본 Google Gemini)** 이 할 일을 JSON으로 뽑고, **코드가 검증**합니다: 근거 문장이 원문에 실제로 있어야 하고, 형식이 맞아야 하며, 중복은 제거합니다.
 - "내일까지", "금요일까지", "다음 주 월요일", "12/9" 같은 표현을 날짜로 바꾸고 `지남 → 오늘 → 임박 → 여유 → 마감 없음` 순으로 정렬합니다.
 - LLM 키가 없거나, 응답이 이상하거나, 호출이 실패해도 **규칙 기반 추출**로 계속 동작합니다. 화면에 대체 동작 여부가 표시됩니다.
 - `/ops` 에서 LLM 호출 수·실패 수·검증에서 버린 항목 수·대체 동작 횟수를 볼 수 있습니다.
@@ -18,7 +18,7 @@
 
 ### Docker (권장)
 ```bash
-cp .env.example .env          # FACTCHAT_API_KEY 를 채우면 LLM 사용, 비워 두면 규칙 기반으로 동작
+cp .env.example .env          # LLM_API_KEY 를 채우면 LLM 사용, 비워 두면 규칙 기반으로 동작
 docker compose up -d --build
 # http://127.0.0.1:8000  → 회원가입 → 대화 붙여넣기
 curl http://127.0.0.1:8000/health
@@ -31,14 +31,14 @@ pip install -r requirements-dev.txt
 python -m pytest -q                          # 네트워크·API 키 없이 통과
 python -m flask --app app.web run --port 8000
 ```
-Windows PowerShell 에서 키를 쓰려면: `$env:FACTCHAT_API_KEY="..."` 후 실행.
+Windows PowerShell 에서 키를 쓰려면: `$env:LLM_API_KEY="..."` 후 실행.
 
 ## 환경 변수
 | 이름 | 설명 | 기본값 |
 |---|---|---|
-| `FACTCHAT_API_KEY` | ChatKHU API 키. 없으면 규칙 기반 대체 동작 | (없음) |
-| `LLM_BASE_URL` | OpenAI 호환 주소 | `https://factchat-cloud.mindlogic.ai/v1/gateway` |
-| `LLM_MODEL` | 모델 이름 | `gpt-4.1-mini` |
+| `LLM_API_KEY` | LLM API 키 ([Gemini 무료 키](https://aistudio.google.com/apikey)). 없으면 규칙 기반 대체 동작 | (없음) |
+| `LLM_BASE_URL` | OpenAI 호환 주소 (ChatKHU 등으로 바꿀 수 있음) | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| `LLM_MODEL` | 모델 이름 | `gemini-flash-latest` |
 | `DATA_DIR` | SQLite·세션 키 저장 위치 | `data` (컨테이너는 `/data`) |
 
 ## 구조
@@ -48,7 +48,7 @@ app/
   chat.py      대화 파싱, 참여자 목록                 ← 순수 로직
   extract.py   LLM 결과 검증 (근거·형식·중복·담당자)   ← 순수 로직
   fallback.py  규칙 기반 추출 (LLM 대체 동작)          ← 순수 로직
-  llm.py       ChatKHU 클라이언트 (post 주입), 재시도·대체
+  llm.py       OpenAI 호환 LLM 클라이언트 (post 주입), 재시도·대체
   db.py, web.py, templates/   저장소와 웹
 tests/         pytest (conftest.py 가 네트워크를 막음)
 scripts/deploy.py   배포 + /health 확인 + 롤백
@@ -85,7 +85,7 @@ scripts/deploy.py   배포 + /health 확인 + 롤백
 `deploy` 는 self-hosted runner 에서 `scripts/deploy.py` 를 실행해 새 이미지로 교체하고, `/health` 가 `status: ok` 이면서 새 커밋을 보고할 때까지 기다립니다. 실패하면 이전 이미지로 되돌립니다.
 
 GitHub → Settings → Secrets and variables → Actions:
-`DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `FACTCHAT_API_KEY` (배포 단계에서만 사용). 키는 코드·테스트·이미지 어디에도 없습니다.
+`DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `LLM_API_KEY` (배포 단계에서만 사용). 모델을 바꾸려면 Variables 에 `LLM_MODEL`. 키는 코드·테스트·이미지 어디에도 없습니다.
 
 ## 개발 방식
 `AGENTS.md` 의 TDD 순서를 따릅니다. 커밋 기록에서 `test:` → `feat:` / `fix:` 쌍을 확인할 수 있습니다. 계획은 [`docs/plan.md`](docs/plan.md), 서브에이전트 리뷰 결과는 [`docs/review.md`](docs/review.md) 에 있습니다.

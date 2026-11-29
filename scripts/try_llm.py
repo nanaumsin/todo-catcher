@@ -1,8 +1,8 @@
-"""Run the REAL ChatKHU model once on a chat file and print what survived validation.
+"""Run the REAL LLM once on a chat file and print what survived validation.
 
 Mocks check our code; this checks whether our rules fit the real model (tutorial Step 2).
 Usage (PowerShell):
-    $env:FACTCHAT_API_KEY="..."; python scripts/try_llm.py docs/sample_chat.txt
+    $env:LLM_API_KEY="..."; python scripts/try_llm.py docs/sample_chat.txt
 """
 import os
 import sys
@@ -16,7 +16,7 @@ from app.llm import DEFAULT_BASE_URL, DEFAULT_MODEL, LLMClient, extract_todos  #
 path = sys.argv[1] if len(sys.argv) > 1 else "docs/sample_chat.txt"
 chat = Path(path).read_text(encoding="utf-8")
 llm = LLMClient(
-    api_key=os.environ.get("FACTCHAT_API_KEY"),
+    api_key=os.environ.get("LLM_API_KEY") or os.environ.get("FACTCHAT_API_KEY"),
     base_url=os.environ.get("LLM_BASE_URL", DEFAULT_BASE_URL),
     model=os.environ.get("LLM_MODEL", DEFAULT_MODEL),
 )

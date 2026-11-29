@@ -78,7 +78,7 @@ def create_app(config: dict | None = None) -> Flask:
         SESSION_COOKIE_HTTPONLY=True,
     )
     llm = config.get("LLM") or LLMClient(
-        api_key=os.environ.get("FACTCHAT_API_KEY"),
+        api_key=os.environ.get("LLM_API_KEY") or os.environ.get("FACTCHAT_API_KEY"),
         base_url=os.environ.get("LLM_BASE_URL", DEFAULT_BASE_URL),
         model=os.environ.get("LLM_MODEL", DEFAULT_MODEL),
     )

@@ -65,5 +65,6 @@ jobs:
         env:
           IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
           EXPECTED_VERSION: ${{ github.sha }}
-          FACTCHAT_API_KEY: ${{ secrets.FACTCHAT_API_KEY }}   # 키는 배포 단계에서만 전달
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}             # 키는 배포 단계에서만 전달
+          LLM_MODEL: ${{ vars.LLM_MODEL }}                    # 비어 있으면 compose.yml 기본값
         run: python scripts/deploy.py

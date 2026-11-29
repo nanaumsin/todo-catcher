@@ -8,7 +8,7 @@ Environment:
   EXPECTED_VERSION  commit sha that /health must report        (required)
   HEALTH_URL        default http://127.0.0.1:8000/health
   WAIT_SECONDS      default 90
-  FACTCHAT_API_KEY  passed through to the container by compose.yml
+  LLM_API_KEY       passed through to the container by compose.yml
 """
 from __future__ import annotations
 
