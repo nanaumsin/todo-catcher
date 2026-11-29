@@ -20,8 +20,8 @@
 ```bash
 cp .env.example .env          # LLM_API_KEY 를 채우면 LLM 사용, 비워 두면 규칙 기반으로 동작
 docker compose up -d --build
-# http://127.0.0.1:8000  → 회원가입 → 대화 붙여넣기
-curl http://127.0.0.1:8000/health
+# http://127.0.0.1:8088  → 회원가입 → 대화 붙여넣기
+curl http://127.0.0.1:8088/health
 ```
 계정과 보드는 `todo-data` 볼륨(`/data/app.db`)에 저장되어 컨테이너를 다시 배포해도 남습니다.
 
@@ -39,6 +39,7 @@ Windows PowerShell 에서 키를 쓰려면: `$env:LLM_API_KEY="..."` 후 실행.
 | `LLM_API_KEY` | LLM API 키 ([Gemini 무료 키](https://aistudio.google.com/apikey)). 없으면 규칙 기반 대체 동작 | (없음) |
 | `LLM_BASE_URL` | OpenAI 호환 주소 (ChatKHU 등으로 바꿀 수 있음) | `https://generativelanguage.googleapis.com/v1beta/openai` |
 | `LLM_MODEL` | 모델 이름 | `gemini-flash-latest` |
+| `LLM_REASONING_EFFORT` | 생각 모델의 추론량(지연 시간 제한). 지원 안 하는 모델이면 비움 | `low` |
 | `DATA_DIR` | SQLite·세션 키 저장 위치 | `data` (컨테이너는 `/data`) |
 
 ## 구조

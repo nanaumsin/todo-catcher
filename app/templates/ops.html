@@ -13,6 +13,7 @@
     <tr><td>전체</td><td>{{ health.status }}</td></tr>
     <tr><td>데이터베이스</td><td>{{ health.db }} (스키마 버전 {{ health.schema }})</td></tr>
     <tr><td>LLM</td><td>{{ health.llm }} · {{ model }}</td></tr>
+    <tr><td>마지막 LLM 오류</td><td>{{ last_error or "없음" }}</td></tr>
     <tr><td>배포 버전</td><td>{{ health.version }}</td></tr>
     <tr><td>보드 / 저장된 할 일</td><td>{{ stats.boards }} / {{ stats.todos }}</td></tr>
   </table>

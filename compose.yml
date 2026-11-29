@@ -10,6 +10,7 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}                    # GitHub Secrets / .env 에서만 온다. 코드에 없음
       LLM_BASE_URL: ${LLM_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
       LLM_MODEL: ${LLM_MODEL:-gemini-flash-latest}
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-low}   # Gemini thinking models; set empty for models without it
     volumes:
       - todo-data:/data                                 # 계정·보드가 여기 저장되어 재배포에도 남는다
     restart: unless-stopped

@@ -19,10 +19,13 @@ llm = LLMClient(
     api_key=os.environ.get("LLM_API_KEY") or os.environ.get("FACTCHAT_API_KEY"),
     base_url=os.environ.get("LLM_BASE_URL", DEFAULT_BASE_URL),
     model=os.environ.get("LLM_MODEL", DEFAULT_MODEL),
+    reasoning_effort=os.environ.get("LLM_REASONING_EFFORT", "low"),
 )
 print(llm)
 result = extract_todos(chat, date.today(), llm)
 print(f"llm_calls={result.llm_calls} llm_failures={result.llm_failures} "
       f"used_fallback={result.used_fallback} reason={result.fallback_reason} discarded={dict(result.discarded)}")
+for e in result.errors:
+    print("  error:", e)
 for t in result.todos:
     print(f"- [{t.source}] {t.due} | {t.assignee or '미정'} | {t.task} | 근거: {t.evidence}")
