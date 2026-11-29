@@ -187,3 +187,24 @@ def test_korea_today_uses_kst():
 
     assert korea_today(datetime(2026, 12, 1, 16, 30, tzinfo=timezone.utc)) == date(2026, 12, 2)
     assert korea_today(datetime(2026, 12, 1, 14, 0, tzinfo=timezone.utc)) == date(2026, 12, 1)
+
+
+# --- provider switch: any OpenAI-compatible API, key in LLM_API_KEY (FACTCHAT_API_KEY still accepted)
+def test_llm_key_is_read_from_llm_api_key(tmp_path, monkeypatch):
+    monkeypatch.delenv("FACTCHAT_API_KEY", raising=False)
+    monkeypatch.setenv("LLM_API_KEY", "k-test")
+    app = create_app({"DATA_DIR": str(tmp_path), "APP_VERSION": "v"})
+    assert app.test_client().get("/health").get_json()["llm"] == "enabled"
+
+
+def test_old_factchat_key_name_still_works(tmp_path, monkeypatch):
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.setenv("FACTCHAT_API_KEY", "k-test")
+    app = create_app({"DATA_DIR": str(tmp_path), "APP_VERSION": "v"})
+    assert app.test_client().get("/health").get_json()["llm"] == "enabled"
+
+
+def test_default_provider_is_gemini_openai_compatible_endpoint():
+    from app.llm import DEFAULT_BASE_URL
+
+    assert DEFAULT_BASE_URL == "https://generativelanguage.googleapis.com/v1beta/openai"
