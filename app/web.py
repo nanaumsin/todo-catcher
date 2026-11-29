@@ -81,6 +81,7 @@ def create_app(config: dict | None = None) -> Flask:
         api_key=os.environ.get("LLM_API_KEY") or os.environ.get("FACTCHAT_API_KEY"),
         base_url=os.environ.get("LLM_BASE_URL", DEFAULT_BASE_URL),
         model=os.environ.get("LLM_MODEL", DEFAULT_MODEL),
+        reasoning_effort=os.environ.get("LLM_REASONING_EFFORT"),
     )
     today = config.get("TODAY") or korea_today
     db.init(app.config["DB_PATH"])
@@ -211,6 +212,8 @@ def create_app(config: dict | None = None) -> Flask:
                     discarded=discarded,
                     fallbacks=int(result.used_fallback),
                 )
+                if result.errors:
+                    db.set_note(c, "last_llm_error", result.errors[-1])
             return redirect(url_for("board", board_id=board_id))
 
         rows = conn().execute(
@@ -248,12 +251,18 @@ def create_app(config: dict | None = None) -> Flask:
     @app.get("/ops")
     @login_required
     def ops():
-        return render_template("ops.html", stats=db.get_stats(conn()), health=health_payload(), model=llm.model)
+        return render_template(
+            "ops.html",
+            stats=db.get_stats(conn()),
+            health=health_payload(),
+            model=llm.model,
+            last_error=db.get_note(conn(), "last_llm_error"),
+        )
 
     @app.get("/ops.json")
     @login_required
     def ops_json():
-        return jsonify(db.get_stats(conn()))
+        return jsonify({**db.get_stats(conn()), "last_llm_error": db.get_note(conn(), "last_llm_error")})
 
     def health_payload() -> dict:
         try:

@@ -39,7 +39,8 @@ def requests_post(url, headers=None, json=None, timeout=None) -> dict:  # pragma
     import requests
 
     resp = requests.post(url, headers=headers, json=json, timeout=timeout)
-    resp.raise_for_status()
+    if resp.status_code >= 400:  # keep the provider's own error message (it never contains our key)
+        raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:300]}")
     return resp.json()
 
 
@@ -50,13 +51,15 @@ class LLMClient:
         post: Callable[..., dict] = requests_post,
         base_url: str = DEFAULT_BASE_URL,
         model: str = DEFAULT_MODEL,
-        timeout: float = 60,
+        timeout: float = 45,
+        reasoning_effort: str | None = None,
     ):
         self._api_key = (api_key or "").strip()
         self.post = post
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout = timeout
+        self.reasoning_effort = reasoning_effort or None
 
     def __repr__(self) -> str:  # never show the key
         return f"LLMClient(model={self.model!r}, enabled={self.enabled})"
@@ -65,14 +68,23 @@ class LLMClient:
     def enabled(self) -> bool:
         return bool(self._api_key)
 
+    def redact(self, text: str) -> str:
+        return text.replace(self._api_key, "***") if self._api_key else text
+
     def chat(self, messages: list[dict]) -> str:
+        payload = {"model": self.model, "messages": messages, "temperature": 0}
+        if self.reasoning_effort:  # thinking models (Gemini 2.5/3): keep latency bounded
+            payload["reasoning_effort"] = self.reasoning_effort
         body = self.post(
             f"{self.base_url}/chat/completions",
             headers={"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"},
-            json={"model": self.model, "messages": messages, "temperature": 0},
+            json=payload,
             timeout=self.timeout,
         )
-        return body["choices"][0]["message"]["content"]
+        content = body["choices"][0]["message"].get("content")
+        if not content:
+            raise ValueError("empty content in LLM reply")
+        return content
 
 
 @dataclass
@@ -83,6 +95,7 @@ class ExtractResult:
     fallback_reason: str | None = None
     llm_calls: int = 0
     llm_failures: int = 0
+    errors: list[str] = field(default_factory=list)  # one short reason per failed attempt
 
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
@@ -128,9 +141,11 @@ def extract_todos(chat_text: str, today: date, llm: LLMClient | None) -> Extract
         result.llm_calls += 1
         try:
             items = parse_reply(llm.chat(prompt))
-        except Exception as exc:  # bad JSON, HTTP error, timeout...
+        except Exception as exc:  # bad JSON, HTTP error, timeout, empty reply...
             result.llm_failures += 1
-            log.warning("LLM attempt failed: %s", type(exc).__name__)  # no key, no body in logs
+            reason = llm.redact(f"{type(exc).__name__}: {exc}")[:300]
+            result.errors.append(reason)
+            log.warning("LLM attempt failed: %s", reason)
             continue
 
         validated = validate_items(items, messages, today)

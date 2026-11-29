@@ -6,7 +6,7 @@ from datetime import date
 
 from app.dates import Todo
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: notes table (last LLM error)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -38,6 +38,10 @@ CREATE TABLE IF NOT EXISTS stats (
     key TEXT PRIMARY KEY,
     value INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS notes (
+    key TEXT PRIMARY KEY,
+    value TEXT
+);
 """
 
 STAT_KEYS = ("llm_calls", "llm_failures", "discarded", "fallbacks")
@@ -65,6 +69,15 @@ def schema_version(conn) -> int:
 def add_stats(conn, **deltas: int) -> None:
     for key, delta in deltas.items():
         conn.execute("UPDATE stats SET value = value + ? WHERE key = ?", (delta, key))
+
+
+def set_note(conn, key: str, value: str | None) -> None:
+    conn.execute("INSERT INTO notes(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+
+
+def get_note(conn, key: str) -> str | None:
+    row = conn.execute("SELECT value FROM notes WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else None
 
 
 def get_stats(conn) -> dict:
