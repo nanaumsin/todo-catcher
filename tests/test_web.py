@@ -107,7 +107,7 @@ def test_toggle_marks_todo_done(app):
 
 def test_health_reports_db_llm_schema_and_version(app):
     data = app.test_client().get("/health").get_json()
-    assert data == {"status": "ok", "db": "ok", "llm": "disabled", "schema": 1, "version": "abc123"}
+    assert data == {"status": "ok", "db": "ok", "llm": "disabled", "schema": 2, "version": "abc123"}
 
 
 def test_ops_counts_llm_calls_failures_discards_and_fallbacks(tmp_path):
@@ -121,6 +121,8 @@ def test_ops_counts_llm_calls_failures_discards_and_fallbacks(tmp_path):
     signup(c)
     new_board(c)
     stats = c.get("/ops.json").get_json()
+    assert stats["last_llm_error"].startswith("JSONDecodeError")
+    del stats["last_llm_error"]
     assert stats == {"llm_calls": 2, "llm_failures": 1, "discarded": 1, "fallbacks": 1, "boards": 1, "todos": 2}
 
 
@@ -208,3 +210,19 @@ def test_default_provider_is_gemini_openai_compatible_endpoint():
     from app.llm import DEFAULT_BASE_URL
 
     assert DEFAULT_BASE_URL == "https://generativelanguage.googleapis.com/v1beta/openai"
+
+
+def test_last_llm_error_survives_restart_and_is_none_before_any_failure(tmp_path):
+    def post(url, headers=None, json=None, timeout=None):
+        raise TimeoutError("read timed out")
+
+    c = make_app(tmp_path).test_client()
+    signup(c)
+    assert c.get("/ops.json").get_json()["last_llm_error"] is None
+    c2 = make_app(tmp_path, llm=LLMClient(api_key="k", post=post)).test_client()
+    login(c2)
+    new_board(c2)
+    c3 = make_app(tmp_path).test_client()
+    login(c3)
+    assert c3.get("/ops.json").get_json()["last_llm_error"] == "TimeoutError: read timed out"
+    assert "TimeoutError: read timed out" in c3.get("/ops").get_data(as_text=True)

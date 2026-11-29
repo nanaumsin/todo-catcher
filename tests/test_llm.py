@@ -115,3 +115,33 @@ def test_empty_chat_returns_nothing_without_calling_llm():
 def test_api_key_is_not_in_repr():
     llm, _ = client(GOOD, api_key="sk-secret-123")
     assert "sk-secret-123" not in repr(llm)
+
+
+# --- real-model run (Gemini): failures must be diagnosable, slow thinking must be bounded
+def test_each_failed_attempt_is_recorded_with_its_reason():
+    llm, _ = client(TimeoutError("read timed out"), "not json")
+    result = extract_todos(CHAT, TODAY, llm)
+    assert result.errors[0] == "TimeoutError: read timed out"
+    assert result.errors[1].startswith("JSONDecodeError")
+
+
+def test_api_key_never_appears_in_recorded_errors():
+    llm, _ = client(RuntimeError("401 for key sk-secret-123"), RuntimeError("again sk-secret-123"), api_key="sk-secret-123")
+    result = extract_todos(CHAT, TODAY, llm)
+    assert all("sk-secret-123" not in e for e in result.errors)
+    assert "***" in result.errors[0]
+
+
+def test_empty_content_is_a_failed_attempt_not_a_crash():
+    llm, _ = client(None, GOOD)
+    result = extract_todos(CHAT, TODAY, llm)
+    assert result.llm_failures == 1 and "empty" in result.errors[0]
+    assert result.used_fallback is False
+
+
+def test_reasoning_effort_is_sent_only_when_configured():
+    post = FakePost(GOOD, GOOD)
+    extract_todos(CHAT, TODAY, LLMClient(api_key="k", post=post, base_url="https://x", model="m", reasoning_effort="low"))
+    extract_todos(CHAT, TODAY, LLMClient(api_key="k", post=post, base_url="https://x", model="m"))
+    assert post.calls[0]["json"]["reasoning_effort"] == "low"
+    assert "reasoning_effort" not in post.calls[1]["json"]
